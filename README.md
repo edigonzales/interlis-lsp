@@ -122,7 +122,7 @@ Server-to-client notifications ✉️:
 
 ## UML diagram settings
 
-- `interlisLsp.uml.attributeMode=OWN|NONE|OWN_AND_INHERITED` (default: `OWN`)
+- `interlisLsp.uml.attributeMode=OWN|NONE|OWN_AND_INHERITED|OWN_AND_INHERITED_EMPTY_ABSTRACT` (default: `OWN_AND_INHERITED_EMPTY_ABSTRACT`)
 - `interlisLsp.uml.deemphasizeAbstractTypes=true|false` (default: `true`)
 - `interlisLsp.uml.showAssociationNames=true|false` (default: `true`)
 - `interlisLsp.uml.showRoleCardinalities=true|false` (default: `true`)
@@ -131,6 +131,7 @@ Server-to-client notifications ✉️:
 - `OWN` shows locally declared attributes and enumeration values and keeps constraints visible.
 - `NONE` hides attributes, enumeration values, and constraints entirely.
 - `OWN_AND_INHERITED` appends inherited attributes from the full superclass or super-structure chain, marks them as `Base.attr[...] : Type`, and keeps constraints visible.
+- `OWN_AND_INHERITED_EMPTY_ABSTRACT` shows inherited attributes in italics and local constraints on concrete types. Abstract classes and structures show their names and stereotypes. Named enumeration domains still show their values.
 - `deemphasizeAbstractTypes=true` tones down abstract classes and abstract structures with a light-gray fill, border, and text palette so they are easier to ignore.
 - `showAssociationNames=false` hides the association role-name label currently rendered as `RoleA–RoleB`.
 - `showRoleCardinalities=false` hides the cardinality labels at both association ends.

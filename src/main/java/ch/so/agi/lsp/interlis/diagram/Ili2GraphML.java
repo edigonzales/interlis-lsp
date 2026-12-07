@@ -4,9 +4,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 
 import ch.interlis.ili2c.metamodel.TransferDescription;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Assoc;
+import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.AttributeLine;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Diagram;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Inheritance;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Namespace;
@@ -150,11 +152,13 @@ public final class Ili2GraphML {
                     .append(escapeXml(node.displayName)).append("</y:NodeLabel>\n");
 
             String stereotypeText = formatStereotypes(node.stereotypes);
-            String attributesText = joinWithNewlines(node.attributes);
+            String attributesText = formatAttributes(node);
             String methodsText = joinWithNewlines(node.methods);
+            boolean omitDetails = renderOptions.getAttributeMode() == UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT
+                    && attributesText.isEmpty() && methodsText.isEmpty() && node.stereotypes.contains("Abstract");
 
-            sb.append(indent).append("      <y:UML clipContent=\"true\" constraint=\"")
-                    .append("").append("\" omitDetails=\"false\" stereotype=\"")
+            sb.append(indent).append("      <y:UML clipContent=\"true\" constraint=\"\" omitDetails=\"")
+                    .append(omitDetails).append("\" stereotype=\"")
                     .append(escapeXml(stereotypeText)).append("\" use3DEffect=\"false\">\n");
             sb.append(indent).append("        <y:AttributeLabel textColor=\"").append(textColor).append("\">")
                     .append(escapeXml(attributesText)).append("</y:AttributeLabel>\n");
@@ -256,6 +260,20 @@ public final class Ili2GraphML {
                 sb.append(stereo);
             }
             return sb.toString();
+        }
+
+        private static String formatAttributes(Node node) {
+            if (node.attributes.stream().noneMatch(AttributeLine::italic)) {
+                return joinWithNewlines(node.attributes.stream().map(AttributeLine::text).toList());
+            }
+            // yEd interprets HTML as the attribute label's text. Escape the whole label again for XML.
+            StringJoiner lines = new StringJoiner("<br>", "<html>", "</html>");
+            for (AttributeLine attribute : node.attributes) {
+                String text = attribute.text().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                        .replaceAll("\\R", "<br>");
+                lines.add(attribute.italic() ? "<i>" + text + "</i>" : text);
+            }
+            return lines.toString();
         }
 
         private static String joinWithNewlines(Iterable<String> values) {

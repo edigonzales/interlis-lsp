@@ -6,6 +6,7 @@ import java.util.Objects;
 
 import ch.interlis.ili2c.metamodel.TransferDescription;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Assoc;
+import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.AttributeLine;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Diagram;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Inheritance;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Namespace;
@@ -50,6 +51,9 @@ public final class Ili2PlantUml {
             sb.append("skinparam classAttributeIconSize 0\n");
             sb.append("skinparam monochrome false\n");
             sb.append("skinparam shadowing false\n\n");
+            if (renderOptions.getAttributeMode() == UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT) {
+                sb.append("hide empty members\n\n");
+            }
             appendAbstractStyling(sb, d);
 
             d.namespaces.values().forEach(ns -> {
@@ -109,8 +113,14 @@ public final class Ili2PlantUml {
             for (String stereo : stereotypesFor(n)) {
                 sb.append(indent).append("  <<").append(escape(stereo)).append(">>\n");
             }
-            for (String attr : n.attributes) {
-                sb.append(indent).append("  ").append(escape(attr)).append("\n");
+            for (AttributeLine attribute : n.attributes) {
+                if (attribute.italic()) {
+                    for (String line : attribute.text().split("\\R", -1)) {
+                        sb.append(indent).append("  {field} <i>").append(escape(line)).append("</i>\n");
+                    }
+                } else {
+                    sb.append(indent).append("  ").append(escape(attribute.text())).append('\n');
+                }
             }
             for (String method : n.methods) {
                 sb.append(indent).append("  ").append(escape(method)).append("\n");

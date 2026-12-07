@@ -264,10 +264,11 @@
           "enum": [
             "OWN",
             "NONE",
-            "OWN_AND_INHERITED"
+            "OWN_AND_INHERITED",
+            "OWN_AND_INHERITED_EMPTY_ABSTRACT"
           ],
-          "default": "OWN",
-          "markdownDescription": "Controls how Mermaid, PlantUML, GraphML, and GLSP UML diagrams render attributes, enumeration values, and constraints. `OWN` shows only locally declared attributes plus local constraints, `NONE` hides all member details, and `OWN_AND_INHERITED` appends inherited attributes from the full inheritance chain while keeping constraints visible."
+          "default": "OWN_AND_INHERITED_EMPTY_ABSTRACT",
+          "markdownDescription": "Controls attributes, enumeration values, and constraints in Mermaid, PlantUML, GraphML, and GLSP. `OWN` shows local attributes and constraints. `NONE` hides all member details. `OWN_AND_INHERITED` also shows inherited attributes. `OWN_AND_INHERITED_EMPTY_ABSTRACT` shows inherited attributes in italics on concrete types and hides attributes and constraints on abstract classes and structures."
         },
         "interlisLsp.uml.deemphasizeAbstractTypes": {
           "type": "boolean",

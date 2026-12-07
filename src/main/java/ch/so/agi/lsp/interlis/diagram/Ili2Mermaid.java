@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import ch.interlis.ili2c.metamodel.TransferDescription;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Assoc;
+import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.AttributeLine;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Diagram;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Inheritance;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Namespace;
@@ -119,8 +120,17 @@ public final class Ili2Mermaid {
             for (String stereo : n.stereotypes) {
                 sb.append(indent).append("  ").append("<<").append(stereo).append(">>\n");
             }
-            for (String attr : n.attributes) {
-                sb.append(indent).append("  ").append(escape(attr)).append("\n");
+            for (AttributeLine attribute : n.attributes) {
+                String text = escape(attribute.text());
+                if (renderOptions.getAttributeMode() == UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT) {
+                    // Mermaid otherwise reads types containing parentheses as methods.
+                    text = text.replace("(", "#40;").replace(")", "#41;");
+                }
+                sb.append(indent).append("  ").append(text);
+                if (attribute.italic()) {
+                    sb.append('*');
+                }
+                sb.append('\n');
             }
             for (String m : n.methods) {
                 sb.append(indent).append("  ").append(escape(m)).append("\n");

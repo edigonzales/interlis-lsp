@@ -150,20 +150,23 @@ class CommandHandlersTest {
     }
 
     @Test
-    void mermaidCompactsOnlyNoneAndRestoresMembersWhenModeChanges() throws Exception {
+    void mermaidCompactsEmptyMemberCompartmentsInTheConfiguredModes() throws Exception {
         Path iliFile = writeStaticAttributeModeModel(tempDir.resolve("CompactMermaid.ili"));
         InterlisLanguageServer server = new InterlisLanguageServer();
         ClientSettings settings = new ClientSettings();
         settings.setModelRepositories(tempDir.toString());
         server.setClientSettings(settings);
         CommandHandlers handlers = new CommandHandlers(server);
-        for (UmlAttributeMode mode : new UmlAttributeMode[]{UmlAttributeMode.NONE, UmlAttributeMode.OWN, UmlAttributeMode.OWN_AND_INHERITED}) {
+        for (UmlAttributeMode mode : UmlAttributeMode.values()) {
             settings.setUmlAttributeMode(mode.name());
             String html = assertInstanceOf(String.class, handlers.generateUml(iliFile.toString()).get(30, TimeUnit.SECONDS));
-            assertTrue(html.contains("hideEmptyMembersBox: " + (mode == UmlAttributeMode.NONE)), mode.name());
+            boolean emptyAbstract = mode == UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT;
+            assertTrue(html.contains("hideEmptyMembersBox: " + (mode == UmlAttributeMode.NONE || emptyAbstract)), mode.name());
             assertEquals(mode != UmlAttributeMode.NONE, html.contains("ChildName[0..1] : String"));
             assertEquals(mode != UmlAttributeMode.NONE, html.contains("Constraint1()"));
-            assertEquals(mode == UmlAttributeMode.OWN_AND_INHERITED, html.contains("Base.BaseName[0..1] : String"));
+            assertEquals(mode == UmlAttributeMode.OWN_AND_INHERITED || emptyAbstract,
+                    html.contains("Base.BaseName[0..1] : String"));
+            assertEquals(emptyAbstract, html.contains("Base.BaseName[0..1] : String*"));
         }
     }
 
@@ -316,6 +319,37 @@ class CommandHandlersTest {
         assertTrue(inheritedChild.getAttributes().contains("Base.BaseName[0..1] : String"));
         assertTrue(inheritedChild.getAttributes().contains("GrandBase.LegacyId[0..1] : String"));
         assertTrue(inheritedChild.getMethods().contains("Constraint1()"));
+        assertTrue(inheritedChild.getItalicAttributeIndices().isEmpty());
+    }
+
+    @Test
+    void exportDiagramModelDefaultsToItalicInheritanceAndEmptyAbstractTypes() throws Exception {
+        Path iliFile = Path.of("src/test/data/UmlEmptyAbstract.ili").toAbsolutePath();
+        InterlisLanguageServer server = new InterlisLanguageServer();
+        CommandHandlers handlers = new CommandHandlers(server);
+
+        InterlisDiagramModel.DiagramModel diagram = handlers.exportDiagramModel(iliFile.toString())
+                .get(30, TimeUnit.SECONDS);
+        var nodes = diagram.getNodes().stream().collect(java.util.stream.Collectors.toMap(
+                InterlisDiagramModel.NodeModel::getLabel, node -> node));
+
+        for (String name : List.of("Base", "GrandBase", "AbstractAddress")) {
+            var node = nodes.get(name);
+            assertTrue(node.getStereotypes().contains("Abstract"), name);
+            assertTrue(node.getAttributes().isEmpty(), name);
+            assertTrue(node.getMethods().isEmpty(), name);
+        }
+        var child = nodes.get("Child");
+        assertEquals(List.of("ChildName[0..1] : String", "Base.BaseName[0..1] : String",
+                "Base.Status[0..1] : (planned,\n  active)", "GrandBase.LegacyId[0..1] : String"), child.getAttributes());
+        assertEquals(List.of(1, 2, 3), child.getItalicAttributeIndices());
+        assertEquals(List.of("Constraint1()"), child.getMethods());
+        assertEquals(List.of("Number[0..1] : String", "AbstractAddress.Street[0..1] : String"),
+                nodes.get("Address").getAttributes());
+        assertEquals(List.of(1), nodes.get("Address").getItalicAttributeIndices());
+        assertEquals(List.of("first", "second"), nodes.get("Category").getAttributes());
+        assertTrue(nodes.get("Category").getItalicAttributeIndices().isEmpty());
+        assertEquals(3, diagram.getEdges().stream().filter(edge -> "inheritance".equals(edge.getType())).count());
     }
 
     @Test
@@ -342,6 +376,7 @@ class CommandHandlersTest {
 
         InterlisLanguageServer server = new InterlisLanguageServer();
         ClientSettings settings = new ClientSettings();
+        settings.setUmlAttributeMode(UmlAttributeMode.OWN.name());
         server.setClientSettings(settings);
         CommandHandlers handlers = new CommandHandlers(server);
 

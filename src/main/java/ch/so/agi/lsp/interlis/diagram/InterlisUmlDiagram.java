@@ -18,7 +18,7 @@ final class InterlisUmlDiagram {
     }
 
     static Diagram build(TransferDescription td) {
-        return build(td, UmlAttributeMode.OWN);
+        return build(td, StaticUmlRenderOptions.defaults());
     }
 
     static Diagram build(TransferDescription td, UmlAttributeMode attributeMode) {
@@ -59,7 +59,7 @@ final class InterlisUmlDiagram {
         final String fqn; // e.g. Model.Topic.Class or Model.Class
         final String displayName; // shown inside Mermaid/PlantUML block (without package)
         final Set<String> stereotypes; // e.g. Abstract, Structure, Enumeration, External
-        final List<String> attributes; // lines like: name[1] : TypeName
+        final List<AttributeLine> attributes;
         final List<String> methods;
 
         Node(String fqn, String displayName, Set<String> stereotypes) {
@@ -69,6 +69,9 @@ final class InterlisUmlDiagram {
             this.attributes = new ArrayList<>();
             this.methods = new ArrayList<>();
         }
+    }
+
+    record AttributeLine(String text, boolean italic) {
     }
 
     static final class Inheritance {
@@ -106,7 +109,7 @@ final class InterlisUmlDiagram {
         private final boolean showLocalEnumerationValues;
 
         private Ili2cAdapter(UmlAttributeMode attributeMode, boolean showLocalEnumerationValues) {
-            this.attributeMode = attributeMode != null ? attributeMode : UmlAttributeMode.OWN;
+            this.attributeMode = attributeMode;
             this.showLocalEnumerationValues = showLocalEnumerationValues;
         }
 
@@ -223,12 +226,13 @@ final class InterlisUmlDiagram {
                     Node node = d.nodes.computeIfAbsent(fqn, k -> new Node(k, vw.getName(), stereos));
                     node.stereotypes.addAll(stereos);
 
-                    node.attributes.addAll(attributesOf(vw));
-                    if (attributeMode == UmlAttributeMode.OWN_AND_INHERITED && vw instanceof Table table) {
-                        node.attributes.addAll(inheritedAttributesOf(table));
-                    }
-
-                    if (attributeMode != UmlAttributeMode.NONE) {
+                    boolean hideAbstractMembers = attributeMode == UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT
+                            && vw instanceof Table && vw.isAbstract();
+                    if (attributeMode != UmlAttributeMode.NONE && !hideAbstractMembers) {
+                        node.attributes.addAll(attributesOf(vw, null, false));
+                        if (attributeMode.includesInheritedAttributes() && vw instanceof Table table) {
+                            node.attributes.addAll(inheritedAttributesOf(table));
+                        }
                         int ci = 1;
                         for (Constraint c : getElements(vw, Constraint.class)) {
                             String cname = (c.getName() != null && !c.getName().isEmpty()) ? c.getName()
@@ -253,7 +257,9 @@ final class InterlisUmlDiagram {
                     node.stereotypes.add("Enumeration");
                     node.attributes.clear();
                     if (attributeMode != UmlAttributeMode.NONE) {
-                        node.attributes.addAll(EnumFormatter.valuesOf((AbstractEnumerationType) t));
+                        for (String value : EnumFormatter.valuesOf((AbstractEnumerationType) t)) {
+                            node.attributes.add(new AttributeLine(value, false));
+                        }
                     }
                     ns.nodeOrder.add(fqn);
                 }
@@ -311,30 +317,24 @@ final class InterlisUmlDiagram {
             return n != null && !n.isEmpty() ? n : "role";
         }
 
-        private List<String> attributesOf(Viewable viewable) {
-            if (attributeMode == UmlAttributeMode.NONE) {
-                return List.of();
-            }
-            return attributesOf(viewable, null);
-        }
-
-        private List<String> inheritedAttributesOf(Table table) {
-            List<String> inherited = new ArrayList<>();
+        private List<AttributeLine> inheritedAttributesOf(Table table) {
+            List<AttributeLine> inherited = new ArrayList<>();
+            boolean italic = attributeMode == UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT;
             Set<Table> visited = Collections.newSetFromMap(new IdentityHashMap<>());
             Table current = directBaseOf(table);
             while (current != null && visited.add(current)) {
-                inherited.addAll(attributesOf(current, declaringTypeName(current)));
+                inherited.addAll(attributesOf(current, declaringTypeName(current), italic));
                 current = directBaseOf(current);
             }
             return inherited;
         }
 
-        private List<String> attributesOf(Viewable viewable, String declaringTypeName) {
-            List<String> attributes = new ArrayList<>();
+        private List<AttributeLine> attributesOf(Viewable viewable, String declaringTypeName, boolean italic) {
+            List<AttributeLine> attributes = new ArrayList<>();
             for (AttributeDef attribute : getElements(viewable, AttributeDef.class)) {
                 String typeName = TypeNamer.nameOf(attribute, showLocalEnumerationValues);
                 if (!typeName.equalsIgnoreCase("ObjectType")) {
-                    attributes.add(formatAttribute(attribute, declaringTypeName, typeName));
+                    attributes.add(new AttributeLine(formatAttribute(attribute, declaringTypeName, typeName), italic));
                 }
             }
             return attributes;

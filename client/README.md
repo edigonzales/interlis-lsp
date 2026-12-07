@@ -112,7 +112,7 @@ END MyNewModel.
 - `interlisLsp.template.url` – template URL used by **INTERLIS: New from Template**; leave empty to fall back to the default template.
 - `interlisLsp.autoShowOutputOnStart` – show the INTERLIS output channel when the extension activates.
 - `interlisLsp.diagram.autoOpenBeside` – auto-open the diagram editor beside `.ili` files.
-- `interlisLsp.uml.attributeMode` – control Mermaid, PlantUML, GraphML, and GLSP UML diagrams with `OWN`, `NONE`, or `OWN_AND_INHERITED`; `NONE` hides attributes, enum values, and constraints. In Mermaid, it also removes empty member compartments and separators, leaving compact boxes sized to their names and stereotypes; SVG downloads use the same compact layout.
+- `interlisLsp.uml.attributeMode` – control member details in Mermaid, PlantUML, GraphML, and GLSP with `OWN`, `NONE`, `OWN_AND_INHERITED`, or `OWN_AND_INHERITED_EMPTY_ABSTRACT` (default). `NONE` hides all member details. `OWN_AND_INHERITED_EMPTY_ABSTRACT` shows inherited attributes in italics on concrete types and hides attributes and constraints on abstract classes and structures. Mermaid previews and SVG downloads omit empty member compartments in both modes.
 - `interlisLsp.uml.deemphasizeAbstractTypes` – tone down abstract classes and abstract structures in Mermaid, PlantUML, GraphML, and GLSP UML diagrams with a light gray palette; enabled by default.
 - `interlisLsp.uml.showAssociationNames` – show or hide association role names in all UML diagram implementations; enabled by default.
 - `interlisLsp.uml.showRoleCardinalities` – show or hide association role cardinalities in all UML diagram implementations; enabled by default.

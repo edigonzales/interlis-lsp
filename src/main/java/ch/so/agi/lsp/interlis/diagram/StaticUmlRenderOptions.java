@@ -28,7 +28,7 @@ public final class StaticUmlRenderOptions {
 
     public StaticUmlRenderOptions(UmlAttributeMode attributeMode, boolean deemphasizeAbstractTypes,
             boolean showAssociationNames, boolean showRoleCardinalities, boolean showLocalEnumerationValues) {
-        this.attributeMode = attributeMode != null ? attributeMode : UmlAttributeMode.OWN;
+        this.attributeMode = attributeMode != null ? attributeMode : UmlAttributeMode.DEFAULT;
         this.deemphasizeAbstractTypes = deemphasizeAbstractTypes;
         this.showAssociationNames = showAssociationNames;
         this.showRoleCardinalities = showRoleCardinalities;
@@ -36,7 +36,7 @@ public final class StaticUmlRenderOptions {
     }
 
     public static StaticUmlRenderOptions defaults() {
-        return new StaticUmlRenderOptions(UmlAttributeMode.OWN, true);
+        return withAttributeMode(UmlAttributeMode.DEFAULT);
     }
 
     public static StaticUmlRenderOptions withAttributeMode(UmlAttributeMode attributeMode) {

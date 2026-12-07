@@ -16,7 +16,7 @@ public class ClientSettings {
     private String edgeRouting = "";
 
     /** How UML diagrams should render attributes and enumeration values. */
-    private UmlAttributeMode umlAttributeMode = UmlAttributeMode.OWN;
+    private UmlAttributeMode umlAttributeMode = UmlAttributeMode.DEFAULT;
 
     /** Whether abstract classes/structures in UML outputs should be visually toned down. */
     private boolean umlDeemphasizeAbstractTypes = true;

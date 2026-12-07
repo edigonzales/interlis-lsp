@@ -65,7 +65,7 @@ class ClientSettingsTest {
         ClientSettings settings = ClientSettings.from(Map.of("interlisLsp", Map.of()));
 
         assertEquals("", settings.getEdgeRouting());
-        assertEquals(UmlAttributeMode.OWN, settings.getUmlAttributeMode());
+        assertEquals(UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT, settings.getUmlAttributeMode());
         assertTrue(settings.isUmlDeemphasizeAbstractTypes());
         assertTrue(settings.isUmlShowAssociationNames());
         assertTrue(settings.isUmlShowRoleCardinalities());
@@ -73,11 +73,11 @@ class ClientSettingsTest {
     }
 
     @Test
-    void fromFallsBackToOwnForUnknownAttributeMode() {
+    void fromFallsBackToDefaultForUnknownAttributeMode() {
         ClientSettings settings = ClientSettings.from(Map.of(
                 "interlisLsp", Map.of("uml", Map.of("attributeMode", "custom"))));
 
-        assertEquals(UmlAttributeMode.OWN, settings.getUmlAttributeMode());
+        assertEquals(UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT, settings.getUmlAttributeMode());
         assertTrue(settings.isUmlDeemphasizeAbstractTypes());
     }
 

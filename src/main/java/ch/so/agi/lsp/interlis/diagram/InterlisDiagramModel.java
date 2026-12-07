@@ -2,6 +2,7 @@ package ch.so.agi.lsp.interlis.diagram;
 
 import ch.interlis.ili2c.metamodel.TransferDescription;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Assoc;
+import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.AttributeLine;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Diagram;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Inheritance;
 import ch.so.agi.lsp.interlis.diagram.InterlisUmlDiagram.Namespace;
@@ -101,10 +102,18 @@ public final class InterlisDiagramModel {
             }
 
             List<String> stereotypes = new ArrayList<>(node.stereotypes);
-            List<String> attributes = new ArrayList<>(node.attributes);
+            List<String> attributes = new ArrayList<>();
+            List<Integer> italicAttributeIndices = new ArrayList<>();
+            for (AttributeLine attribute : node.attributes) {
+                if (attribute.italic()) {
+                    italicAttributeIndices.add(attributes.size());
+                }
+                attributes.add(attribute.text());
+            }
             List<String> methods = new ArrayList<>(node.methods);
 
-            nodes.add(new NodeModel(node.fqn, node.displayName, containerId, stereotypes, attributes, methods));
+            nodes.add(new NodeModel(node.fqn, node.displayName, containerId, stereotypes, attributes, methods,
+                    italicAttributeIndices));
         }
 
         List<EdgeModel> edges = new ArrayList<>(source.inheritances.size() + source.assocs.size());
@@ -299,15 +308,22 @@ public final class InterlisDiagramModel {
         private final List<String> stereotypes;
         private final List<String> attributes;
         private final List<String> methods;
+        private final List<Integer> italicAttributeIndices;
 
         public NodeModel(String id, String label, String containerId, List<String> stereotypes, List<String> attributes,
                 List<String> methods) {
+            this(id, label, containerId, stereotypes, attributes, methods, List.of());
+        }
+
+        public NodeModel(String id, String label, String containerId, List<String> stereotypes, List<String> attributes,
+                List<String> methods, List<Integer> italicAttributeIndices) {
             this.id = id;
             this.label = label;
             this.containerId = containerId;
             this.stereotypes = stereotypes != null ? stereotypes : List.of();
             this.attributes = attributes != null ? attributes : List.of();
             this.methods = methods != null ? methods : List.of();
+            this.italicAttributeIndices = italicAttributeIndices != null ? List.copyOf(italicAttributeIndices) : List.of();
         }
 
         public String getId() {
@@ -332,6 +348,11 @@ public final class InterlisDiagramModel {
 
         public List<String> getMethods() {
             return methods;
+        }
+
+        /** Zero-based positions in attributes, including multiline attributes as single entries. */
+        public List<Integer> getItalicAttributeIndices() {
+            return italicAttributeIndices != null ? italicAttributeIndices : List.of();
         }
     }
 

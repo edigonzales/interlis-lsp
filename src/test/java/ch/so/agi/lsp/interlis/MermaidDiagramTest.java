@@ -64,7 +64,7 @@ class MermaidDiagramTest {
         var current = handlers.mermaidDiagram(file.toString()).get();
         assertEquals("current", current.status());
         assertTrue(current.source().contains("Name[0..1]"));
-        assertFalse(current.hideEmptyMembersBox());
+        assertTrue(current.hideEmptyMembersBox());
         change(server, file, 2, "");
         assertEquals(current.source(), handlers.mermaidDiagram(file.toString()).get().source());
         assertSame(saved, server.cache.getSavedAttempt(file.toString()));

@@ -9,12 +9,14 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import ch.interlis.ili2c.metamodel.TransferDescription;
 import ch.so.agi.lsp.interlis.compiler.Ili2cUtil;
+import ch.so.agi.lsp.interlis.diagram.Ili2GraphML;
 import ch.so.agi.lsp.interlis.diagram.Ili2Mermaid;
 import ch.so.agi.lsp.interlis.diagram.Ili2PlantUml;
 import ch.so.agi.lsp.interlis.diagram.StaticUmlRenderOptions;
@@ -30,14 +32,59 @@ class Ili2UmlRenderersTest {
     Path tempDir;
 
     @Test
-    void renderersDefaultToOwnAttributeMode() throws Exception {
-        TransferDescription td = compileEnumDiagramModel(tempDir.resolve("EnumRenderers.ili"));
+    void renderersDefaultToItalicInheritanceAndEmptyAbstractTypes() throws Exception {
+        Path iliFile = Path.of("src/test/data/UmlEmptyAbstract.ili").toAbsolutePath();
+        Ili2cUtil.CompilationOutcome outcome = Ili2cUtil.compile(new ClientSettings(), iliFile.toString());
+        TransferDescription td = outcome.getTransferDescription();
+        assertNotNull(td, outcome.getLogText());
 
+        UmlAttributeMode mode = UmlAttributeMode.OWN_AND_INHERITED_EMPTY_ABSTRACT;
         String mermaid = Ili2Mermaid.render(td);
         String plantUml = Ili2PlantUml.renderSource(td);
+        String graphml = Ili2GraphML.render(td);
+        assertEquals(mermaid, Ili2Mermaid.render(td, mode));
+        assertEquals(plantUml, Ili2PlantUml.renderSource(td, mode));
+        assertEquals(graphml, Ili2GraphML.render(td, mode));
 
-        assertEquals(mermaid, Ili2Mermaid.render(td, UmlAttributeMode.OWN));
-        assertEquals(plantUml, Ili2PlantUml.renderSource(td, UmlAttributeMode.OWN));
+        assertTrue(mermaid.contains("class UmlEmptyAbstract.Demo.Base[\"Base\"]:::mutedAbstract {\n"
+                + "      <<Abstract>>\n    }"));
+        assertTrue(mermaid.contains("ChildName[0..1] : String\n"));
+        assertTrue(mermaid.contains("Base.BaseName[0..1] : String*\n"));
+        assertTrue(mermaid.contains("Base.Status[0..1] : #40;planned, active#41;*\n"));
+        assertTrue(mermaid.contains("GrandBase.LegacyId[0..1] : String*\n"));
+        assertTrue(mermaid.contains("AbstractAddress.Street[0..1] : String*\n"));
+        assertTrue(mermaid.contains("      first\n      second\n"));
+
+        assertTrue(plantUml.contains("class UmlEmptyAbstract_Demo_Base as \"Base\" <<Abstract>> {\n  }"));
+        assertTrue(plantUml.contains("{field} <i>Base.Status[0..1] : (planned,</i>\n"));
+        assertTrue(plantUml.contains("{field} <i>  active)</i>\n"));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        var description = new SourceStringReader(plantUml).outputImage(output, new FileFormatOption(FileFormat.SVG));
+        assertNotNull(description);
+        String svg = output.toString(StandardCharsets.UTF_8);
+        assertFalse(description.getDescription().contains("Error"), description.getDescription());
+        assertTrue(Pattern.compile("<text[^>]*font-style=\"italic\"[^>]*>Base\\.BaseName\\[0\\.\\.1] : String</text>")
+                .matcher(svg).find());
+        assertTrue(Pattern.compile("<text[^>]*font-style=\"italic\"[^>]*>active\\)</text>").matcher(svg).find());
+
+        assertTrue(graphml.contains("omitDetails=\"true\" stereotype=\"Abstract\""));
+        assertTrue(graphml.contains("&lt;html&gt;ChildName[0..1] : String&lt;br&gt;"
+                + "&lt;i&gt;Base.BaseName[0..1] : String&lt;/i&gt;"));
+        assertTrue(graphml.contains("&lt;i&gt;Base.Status[0..1] : (planned,&lt;br&gt;  active)&lt;/i&gt;"));
+        assertTrue(graphml.contains("&lt;i&gt;AbstractAddress.Street[0..1] : String&lt;/i&gt;"));
+
+        StaticUmlRenderOptions normalColors = new StaticUmlRenderOptions(mode, false);
+        assertFalse(Ili2Mermaid.render(td, normalColors).contains("mutedAbstract"));
+        assertFalse(Ili2PlantUml.renderSource(td, normalColors).contains("#F3F3F3"));
+        assertFalse(Ili2GraphML.render(td, normalColors).contains("#F3F3F3"));
+    }
+
+    @Test
+    void renderersShowLocalAttributesAndEnumerationValuesInOwnMode() throws Exception {
+        TransferDescription td = compileEnumDiagramModel(tempDir.resolve("EnumRenderers.ili"));
+
+        String mermaid = Ili2Mermaid.render(td, UmlAttributeMode.OWN);
+        String plantUml = Ili2PlantUml.renderSource(td, UmlAttributeMode.OWN);
         assertTrue(mermaid.contains("Aaaaaamyenum[0..1] : (foo, bar)"));
         assertFalse(mermaid.contains("Aaaaaamyenum[0..1] : MyBase"));
         assertTrue(mermaid.contains("FarbenAttr[0..1] : Farben"));

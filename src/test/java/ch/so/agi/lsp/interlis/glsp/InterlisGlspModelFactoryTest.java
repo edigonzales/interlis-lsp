@@ -244,6 +244,26 @@ class InterlisGlspModelFactoryTest {
         assertEquals("Status[0..1] : Enumeration", labels.get(0).getText());
     }
 
+    @Test
+    void createGModelStylesEveryLineOfAnInheritedAttribute() {
+        InterlisDiagramModel.NodeModel node = new InterlisDiagramModel.NodeModel(
+                "node:Child", "Child", "container:demo", List.of(),
+                List.of("Local[1] : String", " ", "Base.Status[1] : (planned,\n  active)"),
+                List.of("Constraint1()"), List.of(2));
+        GGraph graph = buildGraph(new ClientSettings(), modelState -> {}, diagramWithNodes(List.of(node)));
+
+        GNode child = (GNode) findModelElement(graph, "node:Child");
+        List<GLabel> attributes = childLabels(child, "interlis-class-attribute");
+        List<GLabel> italic = childLabels(child, "interlis-class-attribute-inherited");
+
+        assertEquals(List.of("Local[1] : String", "Base.Status[1] : (planned,", "active)"),
+                attributes.stream().map(GLabel::getText).toList());
+        assertEquals(attributes.subList(1, 3), italic);
+        assertEquals(18d, italic.getLast().getPosition().getX());
+        assertTrue(childLabels(child, "interlis-class-method").stream()
+                .noneMatch(label -> label.getCssClasses().contains("interlis-class-attribute-inherited")));
+    }
+
     private static GGraph buildGraph(ClientSettings settings, java.util.function.Consumer<DefaultGModelState> layoutHook) {
         return buildGraph(settings, layoutHook, sampleDiagram());
     }

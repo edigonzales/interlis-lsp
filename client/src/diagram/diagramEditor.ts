@@ -1612,6 +1612,9 @@ function createDiagramWebviewHtml(
       fill: #2a3a50;
       pointer-events: none;
     }
+    .interlis-class-attribute-inherited {
+      font-style: italic;
+    }
     .interlis-class-muted-abstract .interlis-class-title,
     .interlis-class-muted-abstract .interlis-class-stereotype,
     .interlis-class-muted-abstract .interlis-class-attribute,

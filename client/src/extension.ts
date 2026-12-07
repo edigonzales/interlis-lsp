@@ -341,7 +341,7 @@ export async function activate(context: vscode.ExtensionContext) {
         }
       },
       uml: {
-        attributeMode: cfg.get<string>("uml.attributeMode") ?? "OWN",
+        attributeMode: cfg.get<string>("uml.attributeMode"),
         deemphasizeAbstractTypes: cfg.get<boolean>("uml.deemphasizeAbstractTypes") ?? true,
         showAssociationNames: cfg.get<boolean>("uml.showAssociationNames") ?? true,
         showRoleCardinalities: cfg.get<boolean>("uml.showRoleCardinalities") ?? true,

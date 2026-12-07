@@ -1,0 +1,32 @@
+INTERLIS 2.3;
+
+MODEL UmlEmptyAbstract (en)
+AT "http://example.com/UmlEmptyAbstract.ili"
+VERSION "2024-01-01" =
+  TOPIC Demo (ABSTRACT) =
+    DOMAIN Category = (first, second);
+
+    STRUCTURE AbstractAddress (ABSTRACT) =
+      Street : TEXT*40;
+    END AbstractAddress;
+
+    STRUCTURE Address EXTENDS AbstractAddress =
+      Number : TEXT*10;
+    END Address;
+
+    CLASS GrandBase (ABSTRACT) =
+      LegacyId : TEXT*12;
+    END GrandBase;
+
+    CLASS Base (ABSTRACT) EXTENDS GrandBase =
+      BaseName : TEXT*40;
+      Status : (planned, active);
+      MANDATORY CONSTRAINT BaseName <> "";
+    END Base;
+
+    CLASS Child EXTENDS Base =
+      ChildName : TEXT*60;
+      MANDATORY CONSTRAINT ChildName <> "";
+    END Child;
+  END Demo;
+END UmlEmptyAbstract.

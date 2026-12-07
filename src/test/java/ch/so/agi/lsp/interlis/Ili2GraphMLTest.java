@@ -84,9 +84,8 @@ class Ili2GraphMLTest {
         Path iliFile = tempDir.resolve("GraphEnumModel.ili");
         TransferDescription td = compileEnumDiagramModel(iliFile);
 
-        String graphml = Ili2GraphML.render(td);
+        String graphml = Ili2GraphML.render(td, UmlAttributeMode.OWN);
         assertNotNull(graphml);
-        assertEquals(graphml, Ili2GraphML.render(td, UmlAttributeMode.OWN));
         assertTrue(graphml.contains("Aaaaaamyenum[0..1] : (foo,&#10;  bar)"));
         assertFalse(graphml.contains("Aaaaaamyenum[0..1] : MyBase"));
         assertTrue(graphml.contains("FarbenAttr[0..1] : Farben"));

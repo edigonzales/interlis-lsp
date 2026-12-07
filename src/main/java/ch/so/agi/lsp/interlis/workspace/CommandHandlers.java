@@ -6,7 +6,6 @@ import ch.so.agi.lsp.interlis.diagram.Ili2Mermaid;
 import ch.so.agi.lsp.interlis.diagram.Ili2PlantUml;
 import ch.so.agi.lsp.interlis.diagram.InterlisDiagramModel;
 import ch.so.agi.lsp.interlis.diagram.StaticUmlRenderOptions;
-import ch.so.agi.lsp.interlis.diagram.UmlAttributeMode;
 import ch.so.agi.lsp.interlis.export.docx.InterlisDocxExporter;
 import ch.so.agi.lsp.interlis.export.html.InterlisHtmlExporter;
 import ch.so.agi.lsp.interlis.export.html.MermaidHtmlRenderer;
@@ -68,7 +67,7 @@ public class CommandHandlers {
         try {
             StaticUmlRenderOptions options = umlRenderOptions();
             String mermaid = Ili2Mermaid.render(td, options);
-            String html = MermaidHtmlRenderer.render(mermaid, options.getAttributeMode() == UmlAttributeMode.NONE);
+            String html = MermaidHtmlRenderer.render(mermaid, options.getAttributeMode().hidesEmptyMemberCompartments());
             return CompletableFuture.completedFuture(html);
         } catch (Exception e) {
             return CompletableFuture.failedFuture(e);
@@ -78,7 +77,7 @@ public class CommandHandlers {
     /** Render saved snapshots only: this path must never compile or emit compileFinished. */
     public CompletableFuture<MermaidDiagram> mermaidDiagram(String fileUriOrPath) {
         StaticUmlRenderOptions options = umlRenderOptions();
-        boolean compact = options.getAttributeMode() == UmlAttributeMode.NONE;
+        boolean compact = options.getAttributeMode().hidesEmptyMemberCompartments();
         try {
             Path file = Paths.get(InterlisTextDocumentService.toFilesystemPathIfPossible(fileUriOrPath));
             if (!Files.isRegularFile(file)) {

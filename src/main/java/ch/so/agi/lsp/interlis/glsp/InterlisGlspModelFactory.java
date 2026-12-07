@@ -217,12 +217,15 @@ public class InterlisGlspModelFactory implements GModelFactory {
 
         for (ClassLabel label : content.labels) {
             String suffix = label.kind == ClassLabelKind.TITLE ? "name" : label.kind.cssSuffix + ":" + (int) label.y;
-            nodeBuilder.add(new GLabelBuilder(DefaultTypes.LABEL)
+            GLabelBuilder labelBuilder = new GLabelBuilder(DefaultTypes.LABEL)
                     .id(nodeId + ":" + suffix)
                     .text(label.text)
                     .position(label.x, label.y)
-                    .addCssClass("interlis-class-" + label.kind.cssSuffix)
-                    .build());
+                    .addCssClass("interlis-class-" + label.kind.cssSuffix);
+            if (label.kind == ClassLabelKind.INHERITED_ATTRIBUTE) {
+                labelBuilder.addCssClass("interlis-class-attribute-inherited");
+            }
+            nodeBuilder.add(labelBuilder.build());
         }
 
         // Keep a small (invisible) compartment to support default node internals in Sprotty.
@@ -242,7 +245,8 @@ public class InterlisGlspModelFactory implements GModelFactory {
                 NODE_PADDING_X, NODE_HEADER_BASELINE));
 
         List<String> stereotypes = visibleText(node.getStereotypes());
-        List<String> attributes = visibleText(node.getAttributes());
+        List<String> attributes = node.getAttributes();
+        Set<Integer> italicAttributeIndices = new LinkedHashSet<>(node.getItalicAttributeIndices());
         List<String> methods = visibleText(node.getMethods());
 
         double y = NODE_CONTENT_START;
@@ -255,18 +259,26 @@ public class InterlisGlspModelFactory implements GModelFactory {
             y += SECTION_GAP;
         }
 
-        for (String attribute : attributes) {
+        boolean hasAttributes = false;
+        for (int attributeIndex = 0; attributeIndex < attributes.size(); attributeIndex++) {
+            String attribute = attributes.get(attributeIndex);
+            if (isBlank(attribute)) {
+                continue;
+            }
+            hasAttributes = true;
+            ClassLabelKind kind = italicAttributeIndices.contains(attributeIndex)
+                    ? ClassLabelKind.INHERITED_ATTRIBUTE : ClassLabelKind.ATTRIBUTE;
             String[] attributeLines = attribute.split("\\R", -1);
             for (int lineIndex = 0; lineIndex < attributeLines.length; lineIndex++) {
                 String line = lineIndex == 0 ? attributeLines[lineIndex] : attributeLines[lineIndex].stripLeading();
                 if (!line.isBlank()) {
                     double x = lineIndex == 0 ? NODE_PADDING_X : ATTRIBUTE_CONTINUATION_X;
-                    labels.add(new ClassLabel(line, ClassLabelKind.ATTRIBUTE, x, y));
+                    labels.add(new ClassLabel(line, kind, x, y));
                 }
                 y += NODE_LINE_HEIGHT;
             }
         }
-        if (!attributes.isEmpty() && !methods.isEmpty()) {
+        if (hasAttributes && !methods.isEmpty()) {
             y += SECTION_GAP;
         }
 
@@ -653,6 +665,7 @@ public class InterlisGlspModelFactory implements GModelFactory {
         TITLE("title", 12),
         STEREOTYPE("stereotype", 10),
         ATTRIBUTE("attribute", 10),
+        INHERITED_ATTRIBUTE("attribute", 10),
         METHOD("method", 10);
 
         final String cssSuffix;
@@ -688,6 +701,8 @@ public class InterlisGlspModelFactory implements GModelFactory {
         private static final Font TITLE_FONT = new Font(FONT_FAMILY, Font.BOLD, ClassLabelKind.TITLE.fontSize);
         private static final Font STEREOTYPE_FONT = new Font(FONT_FAMILY, Font.BOLD, ClassLabelKind.STEREOTYPE.fontSize);
         private static final Font MEMBER_FONT = new Font(FONT_FAMILY, Font.PLAIN, ClassLabelKind.ATTRIBUTE.fontSize);
+        private static final Font INHERITED_ATTRIBUTE_FONT = new Font(FONT_FAMILY, Font.ITALIC,
+                ClassLabelKind.INHERITED_ATTRIBUTE.fontSize);
 
         private static String resolveFontFamily() {
             List<String> families = Arrays.asList(GraphicsEnvironment.getLocalGraphicsEnvironment()
@@ -706,6 +721,7 @@ public class InterlisGlspModelFactory implements GModelFactory {
                 case TITLE -> TITLE_FONT;
                 case STEREOTYPE -> STEREOTYPE_FONT;
                 case ATTRIBUTE, METHOD -> MEMBER_FONT;
+                case INHERITED_ATTRIBUTE -> INHERITED_ATTRIBUTE_FONT;
             };
             if (font.canDisplayUpTo(label.text) >= 0) {
                 font = new Font(Font.SANS_SERIF, font.getStyle(), font.getSize());
