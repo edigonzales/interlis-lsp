@@ -1,6 +1,12 @@
 package ch.so.agi.lsp.interlis.glsp;
 
+import java.awt.AWTError;
+import java.awt.Font;
+import java.awt.GraphicsEnvironment;
+import java.awt.font.FontRenderContext;
+import java.awt.font.TextLayout;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -46,8 +52,11 @@ public class InterlisGlspModelFactory implements GModelFactory {
     private static final double CONTAINER_PADDING = 16;
     private static final double CONTAINER_HEADER_HEIGHT = 34;
     private static final double CONTAINER_MIN_WIDTH = 360;
-    private static final double NODE_WIDTH = 290;
-    private static final double NODE_MIN_HEIGHT = 82;
+    private static final double EMPTY_CONTAINER_CONTENT_HEIGHT = 82;
+    private static final double NODE_MIN_WIDTH = 48;
+    private static final double NODE_PADDING_X = 10;
+    private static final double NODE_BOTTOM_PADDING = 14;
+    private static final double ATTRIBUTE_CONTINUATION_X = 18;
     private static final double NODE_GAP_X = 18;
     private static final double NODE_GAP_Y = 16;
     private static final double NODE_HEADER_BASELINE = 20;
@@ -192,61 +201,28 @@ public class InterlisGlspModelFactory implements GModelFactory {
     }
 
     private GModelElement buildClassNode(NodeLayout nodeLayout, boolean deemphasizeAbstractTypes) {
-        InterlisDiagramModel.NodeModel node = nodeLayout.node;
+        ClassContent content = nodeLayout.content;
+        InterlisDiagramModel.NodeModel node = content.node;
         String nodeId = firstNonBlank(node.getId(), "node");
 
         GNodeBuilder nodeBuilder = new GNodeBuilder(DefaultTypes.NODE)
                 .id(nodeId)
                 .position(nodeLayout.x, nodeLayout.y)
-                .size(nodeLayout.width, nodeLayout.height)
+                .size(content.width, content.height)
                 .addCssClass("interlis-class");
 
         if (StaticUmlRenderOptions.isMutedAbstractType(node.getStereotypes(), deemphasizeAbstractTypes)) {
             nodeBuilder.addCssClass("interlis-class-muted-abstract");
         }
 
-        nodeBuilder.add(new GLabelBuilder(DefaultTypes.LABEL)
-                .id(nodeId + ":name")
-                .text(firstNonBlank(node.getLabel(), nodeId))
-                .position(10, NODE_HEADER_BASELINE)
-                .addCssClass("interlis-class-title")
-                .build());
-
-        double y = NODE_CONTENT_START;
-
-        for (String stereotype : safeList(node.getStereotypes())) {
-            if (isBlank(stereotype)) {
-                continue;
-            }
-            nodeBuilder.add(classLine(nodeId, "stereotype", y, "<<" + stereotype + ">>", "interlis-class-stereotype"));
-            y += NODE_LINE_HEIGHT;
-        }
-        if (!safeList(node.getStereotypes()).isEmpty()) {
-            y += SECTION_GAP;
-        }
-
-        for (String attribute : safeList(node.getAttributes())) {
-            if (isBlank(attribute)) {
-                continue;
-            }
-            String[] attributeLines = attribute.split("\\R", -1);
-            for (int lineIndex = 0; lineIndex < attributeLines.length; lineIndex++) {
-                String line = lineIndex == 0 ? attributeLines[lineIndex] : attributeLines[lineIndex].stripLeading();
-                nodeBuilder.add(classLine(nodeId, "attribute", y, line, "interlis-class-attribute",
-                        lineIndex == 0 ? 10 : 18));
-                y += NODE_LINE_HEIGHT;
-            }
-        }
-        if (!safeList(node.getAttributes()).isEmpty() && !safeList(node.getMethods()).isEmpty()) {
-            y += SECTION_GAP;
-        }
-
-        for (String method : safeList(node.getMethods())) {
-            if (isBlank(method)) {
-                continue;
-            }
-            nodeBuilder.add(classLine(nodeId, "method", y, method, "interlis-class-method"));
-            y += NODE_LINE_HEIGHT;
+        for (ClassLabel label : content.labels) {
+            String suffix = label.kind == ClassLabelKind.TITLE ? "name" : label.kind.cssSuffix + ":" + (int) label.y;
+            nodeBuilder.add(new GLabelBuilder(DefaultTypes.LABEL)
+                    .id(nodeId + ":" + suffix)
+                    .text(label.text)
+                    .position(label.x, label.y)
+                    .addCssClass("interlis-class-" + label.kind.cssSuffix)
+                    .build());
         }
 
         // Keep a small (invisible) compartment to support default node internals in Sprotty.
@@ -260,18 +236,54 @@ public class InterlisGlspModelFactory implements GModelFactory {
         return nodeBuilder.build();
     }
 
-    private GModelElement classLine(String nodeId, String section, double y, String text, String cssClass) {
-        return classLine(nodeId, section, y, text, cssClass, 10);
+    private static ClassContent measureClass(InterlisDiagramModel.NodeModel node, ClassTextMeasurer textMeasurer) {
+        List<ClassLabel> labels = new ArrayList<>();
+        labels.add(new ClassLabel(firstNonBlank(node.getLabel(), node.getId()), ClassLabelKind.TITLE,
+                NODE_PADDING_X, NODE_HEADER_BASELINE));
+
+        List<String> stereotypes = visibleText(node.getStereotypes());
+        List<String> attributes = visibleText(node.getAttributes());
+        List<String> methods = visibleText(node.getMethods());
+
+        double y = NODE_CONTENT_START;
+
+        for (String stereotype : stereotypes) {
+            labels.add(new ClassLabel("<<" + stereotype + ">>", ClassLabelKind.STEREOTYPE, NODE_PADDING_X, y));
+            y += NODE_LINE_HEIGHT;
+        }
+        if (!stereotypes.isEmpty()) {
+            y += SECTION_GAP;
+        }
+
+        for (String attribute : attributes) {
+            String[] attributeLines = attribute.split("\\R", -1);
+            for (int lineIndex = 0; lineIndex < attributeLines.length; lineIndex++) {
+                String line = lineIndex == 0 ? attributeLines[lineIndex] : attributeLines[lineIndex].stripLeading();
+                if (!line.isBlank()) {
+                    double x = lineIndex == 0 ? NODE_PADDING_X : ATTRIBUTE_CONTINUATION_X;
+                    labels.add(new ClassLabel(line, ClassLabelKind.ATTRIBUTE, x, y));
+                }
+                y += NODE_LINE_HEIGHT;
+            }
+        }
+        if (!attributes.isEmpty() && !methods.isEmpty()) {
+            y += SECTION_GAP;
+        }
+
+        for (String method : methods) {
+            labels.add(new ClassLabel(method, ClassLabelKind.METHOD, NODE_PADDING_X, y));
+            y += NODE_LINE_HEIGHT;
+        }
+
+        double width = NODE_MIN_WIDTH;
+        for (ClassLabel label : labels) {
+            width = Math.max(width, label.x + textMeasurer.width(label) + NODE_PADDING_X);
+        }
+        return new ClassContent(node, labels, Math.ceil(width), labels.getLast().y + NODE_BOTTOM_PADDING);
     }
 
-    private GModelElement classLine(String nodeId, String section, double y, String text, String cssClass,
-            double x) {
-        return new GLabelBuilder(DefaultTypes.LABEL)
-                .id(nodeId + ":" + section + ":" + Math.max(0, (int) y))
-                .text(text)
-                .position(x, y)
-                .addCssClass(cssClass)
-                .build();
+    private static List<String> visibleText(List<String> values) {
+        return safeList(values).stream().filter(value -> !isBlank(value)).toList();
     }
 
     private GModelElement edgeLabel(String id, String text, double position, double offset, String cssClass) {
@@ -454,6 +466,7 @@ public class InterlisGlspModelFactory implements GModelFactory {
             Map<String, InterlisDiagramModel.NodeModel> nodesById,
             Map<String, List<InterlisDiagramModel.NodeModel>> nodesByContainer) {
         List<ContainerLayout> containerLayouts = new ArrayList<>();
+        ClassTextMeasurer textMeasurer = new ClassTextMeasurer();
         double cursorX = OUTER_PADDING;
         double cursorY = OUTER_PADDING;
         double rowHeight = 0;
@@ -461,29 +474,27 @@ public class InterlisGlspModelFactory implements GModelFactory {
         double maxY = 0;
 
         for (InterlisDiagramModel.ContainerModel container : containers) {
-            List<InterlisDiagramModel.NodeModel> nodes = nodesForContainer(container, nodesById, nodesByContainer);
+            List<ClassContent> nodes = nodesForContainer(container, nodesById, nodesByContainer).stream()
+                    .map(node -> measureClass(node, textMeasurer))
+                    .toList();
 
-            int columns = columnCount(Math.max(1, nodes.size()));
-            int rows = (int) Math.ceil(Math.max(1, nodes.size()) / (double) columns);
-
-            List<Double> rowHeights = new ArrayList<>();
-            for (int row = 0; row < rows; row++) {
-                double maxHeight = NODE_MIN_HEIGHT;
-                for (int col = 0; col < columns; col++) {
-                    int index = row * columns + col;
-                    if (index >= nodes.size()) {
-                        break;
-                    }
-                    maxHeight = Math.max(maxHeight, nodeHeight(nodes.get(index)));
-                }
-                rowHeights.add(maxHeight);
+            int columns = columnCount(nodes.size());
+            int rows = Math.ceilDiv(nodes.size(), columns);
+            double[] columnWidths = new double[columns];
+            double[] rowHeights = new double[rows];
+            for (int index = 0; index < nodes.size(); index++) {
+                ClassContent content = nodes.get(index);
+                int column = index % columns;
+                int row = index / columns;
+                columnWidths[column] = Math.max(columnWidths[column], content.width);
+                rowHeights[row] = Math.max(rowHeights[row], content.height);
             }
 
-            double contentWidth = columns * NODE_WIDTH + (columns - 1) * NODE_GAP_X;
+            double contentWidth = Arrays.stream(columnWidths).sum() + (columns - 1) * NODE_GAP_X;
             double width = Math.max(CONTAINER_MIN_WIDTH, contentWidth + CONTAINER_PADDING * 2);
-            double contentHeight = rowHeights.stream().mapToDouble(Double::doubleValue).sum()
-                    + Math.max(0, rowHeights.size() - 1) * NODE_GAP_Y;
-            double height = CONTAINER_HEADER_HEIGHT + CONTAINER_PADDING * 2 + Math.max(contentHeight, NODE_MIN_HEIGHT);
+            double contentHeight = nodes.isEmpty() ? EMPTY_CONTAINER_CONTENT_HEIGHT
+                    : Arrays.stream(rowHeights).sum() + (rows - 1) * NODE_GAP_Y;
+            double height = CONTAINER_HEADER_HEIGHT + CONTAINER_PADDING * 2 + contentHeight;
 
             if (cursorX > OUTER_PADDING && cursorX + width + OUTER_PADDING > MAX_ROW_WIDTH) {
                 cursorX = OUTER_PADDING;
@@ -494,19 +505,14 @@ public class InterlisGlspModelFactory implements GModelFactory {
             ContainerLayout containerLayout = new ContainerLayout(container, cursorX, cursorY, width, height);
             double localY = CONTAINER_HEADER_HEIGHT + CONTAINER_PADDING;
             for (int row = 0; row < rows; row++) {
-                double currentRowHeight = rowHeights.get(row);
-                for (int col = 0; col < columns; col++) {
-                    int index = row * columns + col;
-                    if (index >= nodes.size()) {
-                        break;
-                    }
-                    InterlisDiagramModel.NodeModel node = nodes.get(index);
-                    double nodeHeight = nodeHeight(node);
-                    double localX = CONTAINER_PADDING + col * (NODE_WIDTH + NODE_GAP_X);
-                    double y = localY + (currentRowHeight - nodeHeight) / 2d;
-                    containerLayout.nodes.add(new NodeLayout(node, localX, y, NODE_WIDTH, nodeHeight));
+                double localX = CONTAINER_PADDING;
+                for (int column = 0; column < columns && row * columns + column < nodes.size(); column++) {
+                    ClassContent content = nodes.get(row * columns + column);
+                    double y = localY + (rowHeights[row] - content.height) / 2d;
+                    containerLayout.nodes.add(new NodeLayout(content, localX, y));
+                    localX += columnWidths[column] + NODE_GAP_X;
                 }
-                localY += currentRowHeight + NODE_GAP_Y;
+                localY += rowHeights[row] + NODE_GAP_Y;
             }
 
             containerLayouts.add(containerLayout);
@@ -560,35 +566,6 @@ public class InterlisGlspModelFactory implements GModelFactory {
             return 2;
         }
         return 3;
-    }
-
-    private static double nodeHeight(InterlisDiagramModel.NodeModel node) {
-        int stereotypes = safeList(node.getStereotypes()).size();
-        int attributes = attributeLineCount(node.getAttributes());
-        int methods = safeList(node.getMethods()).size();
-
-        int lines = stereotypes + attributes + methods;
-        double height = NODE_CONTENT_START + Math.max(lines, 1) * NODE_LINE_HEIGHT + 10;
-
-        if (stereotypes > 0) {
-            height += SECTION_GAP;
-        }
-        if (attributes > 0 && methods > 0) {
-            height += SECTION_GAP;
-        }
-
-        return Math.max(NODE_MIN_HEIGHT, height);
-    }
-
-    private static int attributeLineCount(Collection<String> attributes) {
-        int lines = 0;
-        for (String attribute : safeList(attributes)) {
-            if (isBlank(attribute)) {
-                continue;
-            }
-            lines += attribute.split("\\R", -1).length;
-        }
-        return lines;
     }
 
     private static <T> List<T> safeList(Collection<T> values) {
@@ -662,19 +639,79 @@ public class InterlisGlspModelFactory implements GModelFactory {
         }
     }
 
-    private static final class NodeLayout {
-        final InterlisDiagramModel.NodeModel node;
-        final double x;
-        final double y;
-        final double width;
-        final double height;
+    private record NodeLayout(ClassContent content, double x, double y) {
+    }
 
-        NodeLayout(InterlisDiagramModel.NodeModel node, double x, double y, double width, double height) {
-            this.node = node;
-            this.x = x;
-            this.y = y;
-            this.width = width;
-            this.height = height;
+    private record ClassContent(InterlisDiagramModel.NodeModel node, List<ClassLabel> labels, double width,
+            double height) {
+    }
+
+    private record ClassLabel(String text, ClassLabelKind kind, double x, double y) {
+    }
+
+    private enum ClassLabelKind {
+        TITLE("title", 12),
+        STEREOTYPE("stereotype", 10),
+        ATTRIBUTE("attribute", 10),
+        METHOD("method", 10);
+
+        final String cssSuffix;
+        final int fontSize;
+
+        ClassLabelKind(String cssSuffix, int fontSize) {
+            this.cssSuffix = cssSuffix;
+            this.fontSize = fontSize;
+        }
+    }
+
+    private static final class ClassTextMeasurer {
+        // Leave room for differences between the server and webview fonts.
+        private static final double FONT_WIDTH_SCALE = 1.08;
+        private boolean useFontMetrics = true;
+
+        double width(ClassLabel label) {
+            if (useFontMetrics) {
+                try {
+                    return WebviewFontMetrics.width(label) * FONT_WIDTH_SCALE;
+                } catch (RuntimeException | AWTError | LinkageError ex) {
+                    useFontMetrics = false;
+                    LOG.debug("GLSP font metrics are unavailable. Estimating class text width.", ex);
+                }
+            }
+            return label.text.codePointCount(0, label.text.length()) * (double) label.kind.fontSize;
+        }
+    }
+
+    private static final class WebviewFontMetrics {
+        private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
+        private static final String FONT_FAMILY = resolveFontFamily();
+        private static final Font TITLE_FONT = new Font(FONT_FAMILY, Font.BOLD, ClassLabelKind.TITLE.fontSize);
+        private static final Font STEREOTYPE_FONT = new Font(FONT_FAMILY, Font.BOLD, ClassLabelKind.STEREOTYPE.fontSize);
+        private static final Font MEMBER_FONT = new Font(FONT_FAMILY, Font.PLAIN, ClassLabelKind.ATTRIBUTE.fontSize);
+
+        private static String resolveFontFamily() {
+            List<String> families = Arrays.asList(GraphicsEnvironment.getLocalGraphicsEnvironment()
+                    .getAvailableFontFamilyNames(Locale.ROOT));
+            // Match Sprotty's font stack, with Liberation Sans as an Arial substitute.
+            for (String family : List.of("Helvetica Neue", "Helvetica", "Arial", "Liberation Sans")) {
+                if (families.contains(family)) {
+                    return family;
+                }
+            }
+            return Font.SANS_SERIF;
+        }
+
+        static double width(ClassLabel label) {
+            Font font = switch (label.kind) {
+                case TITLE -> TITLE_FONT;
+                case STEREOTYPE -> STEREOTYPE_FONT;
+                case ATTRIBUTE, METHOD -> MEMBER_FONT;
+            };
+            if (font.canDisplayUpTo(label.text) >= 0) {
+                font = new Font(Font.SANS_SERIF, font.getStyle(), font.getSize());
+            }
+            TextLayout layout = new TextLayout(label.text, font, CONTEXT);
+            return Math.max(layout.getAdvance(), layout.getBounds().getMaxX());
         }
     }
 }

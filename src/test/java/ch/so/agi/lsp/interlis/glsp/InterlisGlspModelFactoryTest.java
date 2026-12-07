@@ -143,6 +143,66 @@ class InterlisGlspModelFactoryTest {
     }
 
     @Test
+    void createGModelFitsNodesWithoutMembersToTheirVisibleLabels() {
+        GGraph graph = buildGraph(new ClientSettings(), modelState -> {}, diagramWithNodes(List.of(
+                classNode("A", List.of(), List.of(), List.of()),
+                classNode("DistributionFormat", List.of(), List.of(), List.of()),
+                classNode("B", List.of("Enumeration"), List.of(), List.of()))));
+
+        GNode shortName = (GNode) findModelElement(graph, "node:A");
+        GNode longName = (GNode) findModelElement(graph, "node:DistributionFormat");
+        GNode withStereotype = (GNode) findModelElement(graph, "node:B");
+
+        assertEquals(48d, shortName.getSize().getWidth());
+        assertEquals(34d, shortName.getSize().getHeight());
+        assertEquals(shortName.getSize().getHeight(), longName.getSize().getHeight());
+        assertTrue(longName.getSize().getWidth() > shortName.getSize().getWidth());
+        assertTrue(longName.getSize().getWidth() < 290d);
+        assertTrue(withStereotype.getSize().getWidth() > shortName.getSize().getWidth());
+        assertEquals(52d, withStereotype.getSize().getHeight());
+    }
+
+    @Test
+    void createGModelIncludesContinuationIndentInWidth() {
+        String value = "W".repeat(50);
+        GGraph singleLineGraph = buildGraph(new ClientSettings(), modelState -> {}, diagramWithAttribute(value));
+        GGraph continuationGraph = buildGraph(new ClientSettings(), modelState -> {},
+                diagramWithAttribute("Values:\n  " + value + "\n"));
+
+        GNode singleLine = (GNode) findModelElement(singleLineGraph, "node:enum");
+        GNode continuation = (GNode) findModelElement(continuationGraph, "node:enum");
+
+        assertTrue(singleLine.getSize().getWidth() > 290d);
+        assertEquals(singleLine.getSize().getWidth() + 8d, continuation.getSize().getWidth());
+        assertEquals(singleLine.getSize().getHeight() + 14d, continuation.getSize().getHeight());
+    }
+
+    @Test
+    void createGModelFitsConstraintsAndKeepsStaticGridFromOverlapping() {
+        GGraph graph = buildGraph(new ClientSettings(), modelState -> {}, diagramWithNodes(List.of(
+                classNode("A", List.of(), List.of("name : TEXT"), List.of()),
+                classNode("B", List.of(), List.of(), List.of()),
+                classNode("C", List.of(), List.of("name : TEXT"), List.of("WideConstraint".repeat(12) + "()")),
+                classNode("D", List.of(), List.of(), List.of()),
+                classNode("E", List.of(), List.of(), List.of()))));
+
+        GNode container = (GNode) findModelElement(graph, "container:demo");
+        GNode first = (GNode) findModelElement(graph, "node:A");
+        GNode second = (GNode) findModelElement(graph, "node:B");
+        GNode wide = (GNode) findModelElement(graph, "node:C");
+        GNode adjacent = (GNode) findModelElement(graph, "node:D");
+        GNode below = (GNode) findModelElement(graph, "node:E");
+
+        assertTrue(wide.getSize().getWidth() > first.getSize().getWidth());
+        assertTrue(wide.getSize().getHeight() > first.getSize().getHeight());
+        assertTrue(second.getPosition().getX() > first.getPosition().getX() + first.getSize().getWidth());
+        assertTrue(adjacent.getPosition().getX() > wide.getPosition().getX() + wide.getSize().getWidth());
+        assertTrue(below.getPosition().getY() > wide.getPosition().getY() + wide.getSize().getHeight());
+        assertTrue(container.getSize().getWidth() > adjacent.getPosition().getX() + adjacent.getSize().getWidth());
+        assertTrue(container.getSize().getHeight() > below.getPosition().getY() + below.getSize().getHeight());
+    }
+
+    @Test
     void createGModelSplitsMultilineAttributesAndIncreasesNodeHeight() {
         ClientSettings settings = new ClientSettings();
         String singleLine = "Status[0..1] : (planned, active, completed)";
@@ -225,6 +285,19 @@ class InterlisGlspModelFactoryTest {
                 List.of(container),
                 List.of(node),
                 List.of());
+    }
+
+    private static InterlisDiagramModel.DiagramModel diagramWithNodes(List<InterlisDiagramModel.NodeModel> nodes) {
+        List<String> ids = nodes.stream().map(InterlisDiagramModel.NodeModel::getId).toList();
+        InterlisDiagramModel.ContainerModel container = new InterlisDiagramModel.ContainerModel(
+                "container:demo", "Demo", "Demo", "namespace", ids);
+        return new InterlisDiagramModel.DiagramModel("1", List.of(container), nodes, List.of());
+    }
+
+    private static InterlisDiagramModel.NodeModel classNode(String name, List<String> stereotypes,
+            List<String> attributes, List<String> methods) {
+        return new InterlisDiagramModel.NodeModel("node:" + name, name, "container:demo", stereotypes,
+                attributes, methods);
     }
 
     private static InterlisDiagramModel.DiagramModel sampleDiagram() {
