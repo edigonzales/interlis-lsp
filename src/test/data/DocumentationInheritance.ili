@@ -1,0 +1,46 @@
+INTERLIS 2.3;
+
+MODEL DocumentationInheritance (en) AT "http://example.com/DocumentationInheritance.ili"
+VERSION "2024-01-01" =
+  TOPIC Example =
+    DOMAIN Category = (first, second);
+
+    /** Common address details. */
+    STRUCTURE AbstractAddress (ABSTRACT) =
+      Street : MANDATORY TEXT*50;
+    END AbstractAddress;
+
+    STRUCTURE Address EXTENDS AbstractAddress =
+      Unit : TEXT*5;
+    END Address;
+
+    CLASS GrandBase (ABSTRACT) =
+      Code : TEXT*20;
+      Legacy : TEXT*25;
+    END GrandBase;
+
+    /** Common record details. */
+    CLASS Base (ABSTRACT) EXTENDS GrandBase =
+      /** Parent identifier & external reference. */
+      ParentCode : MANDATORY TEXT*40;
+      Status : (planned, active);
+      UNIQUE ParentCode;
+    END Base;
+
+    CLASS Leaf EXTENDS Base =
+      Name : TEXT*30;
+      Code (EXTENDED) : TEXT*10;
+      UNIQUE Name;
+    END Leaf;
+
+    CLASS Peer =
+      Label : TEXT*50;
+    END Peer;
+
+    ASSOCIATION RecordLink =
+      Record -- {1} Base;
+      Peers -- {0..*} Peer;
+      Note : TEXT*50;
+    END RecordLink;
+  END Example;
+END DocumentationInheritance.

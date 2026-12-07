@@ -6,7 +6,10 @@ import ch.so.agi.lsp.interlis.export.docx.IliDocxRenderer;
 import ch.so.agi.lsp.interlis.export.docx.InterlisDocxExporter;
 import ch.so.agi.lsp.interlis.export.html.InterlisHtmlExporter;
 import ch.so.agi.lsp.interlis.server.ClientSettings;
+import org.apache.poi.xwpf.usermodel.IBodyElement;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -18,7 +21,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HtmlDocumentationParityTest {
     private TransferDescription model() {
-        var outcome = Ili2cUtil.compile(new ClientSettings(), Path.of("src/test/data/HtmlExportParity.ili").toAbsolutePath().toString());
+        return model("HtmlExportParity.ili");
+    }
+
+    private static TransferDescription model(String fixture) {
+        var outcome = Ili2cUtil.compile(new ClientSettings(), Path.of("src/test/data", fixture).toAbsolutePath().toString());
         assertNotNull(outcome.getTransferDescription(), outcome.getLogText());
         return outcome.getTransferDescription();
     }
@@ -33,6 +40,97 @@ class HtmlDocumentationParityTest {
         assertTrue(start >= 0, name);
         int end = html.indexOf(" class=\"heading level-", start);
         return html.substring(start, end < 0 ? html.length() : end);
+    }
+
+    @Test
+    void rendersEffectiveInheritedAttributesAndCompactAbstractSectionsInBothFormats() throws Exception {
+        var td = model("DocumentationInheritance.ili");
+        String html = InterlisHtmlExporter.renderHtml(td, "Inheritance");
+        String base = section(html, "Base (Abstract Class)");
+        assertTrue(Pattern.compile("abstract-type[^\n]*>Base \\(Abstract Class\\)</span>").matcher(html).find());
+        assertTrue(base.contains("Common record details."));
+        assertTrue(base.contains("<h4 class=\"subheading\">Beziehungen</h4>"));
+        assertTrue(base.contains("<td>Record</td><td>1</td><td>Peer</td>"));
+        assertFalse(base.contains("class=\"attributes\""));
+        assertFalse(base.contains("class=\"uniqueness\""));
+        assertFalse(section(html, "AbstractAddress (Abstract Structure)").contains("<table"));
+        assertTrue(section(html, "Category (Enumeration)").contains("<td>second</td>"));
+        assertTrue(section(html, "RecordLink (Association)").contains("<td>Note</td>"));
+
+        String leaf = section(html, "Leaf (Class)");
+        assertTrue(leaf.contains("geerbt von DocumentationInheritance.Example.Base"));
+        assertTrue(leaf.contains("UNIQUE (GLOBAL) Name;"));
+        assertFalse(leaf.contains("GrandBase.Code"));
+
+        try (var word = new XWPFDocument(new ByteArrayInputStream(InterlisDocxExporter.renderDocx(td, "Inheritance")))) {
+            List<IBodyElement> wordBase = wordSection(word, "Base (Abstract Class)");
+            var heading = (XWPFParagraph) wordBase.getFirst();
+            assertEquals("595959", heading.getRuns().getFirst().getColor());
+            assertNotNull(heading.getNumID());
+            assertTrue(wordBase.stream().filter(XWPFParagraph.class::isInstance).map(XWPFParagraph.class::cast)
+                    .anyMatch(paragraph -> paragraph.getText().equals("Common record details.")));
+            List<XWPFTable> baseTables = tables(wordBase);
+            assertEquals(1, baseTables.size());
+            assertEquals("Rollenname", baseTables.getFirst().getRow(0).getCell(0).getText());
+            assertEquals("Record", baseTables.getFirst().getRow(1).getCell(0).getText());
+            assertTrue(tables(wordSection(word, "AbstractAddress (Abstract Structure)")).isEmpty());
+
+            List<XWPFTable> leafTables = tables(wordSection(word, "Leaf (Class)"));
+            assertEquals(2, leafTables.size());
+            assertAttributeRows(leafTables.getFirst(), leaf,
+                    List.of("Code", "Name", "Base.ParentCode", "Base.Status", "GrandBase.Legacy"), 2);
+            assertEquals("TEXT*10", leafTables.getFirst().getRow(1).getCell(2).getText());
+            assertEquals("Parent identifier & external reference.", leafTables.getFirst().getRow(3).getCell(3).getText());
+            assertEquals("planned, active", leafTables.getFirst().getRow(4).getCell(3).getText());
+            assertEquals("geerbt von DocumentationInheritance.Example.Base",
+                    leafTables.getLast().getRow(1).getCell(2).getText());
+            assertEquals("direkt", leafTables.getLast().getRow(2).getCell(2).getText());
+            assertAttributeRows(tables(wordSection(word, "Address (Structure)")).getFirst(),
+                    section(html, "Address (Structure)"), List.of("Unit", "AbstractAddress.Street"), 1);
+        }
+    }
+
+    private static void assertAttributeRows(XWPFTable table, String html, List<String> names, int localCount) {
+        assertEquals(names.size() + 1, table.getNumberOfRows());
+        assertTrue(table.getRow(0).isRepeatHeader());
+        int position = 0;
+        for (int index = 0; index < names.size(); index++) {
+            var row = table.getRow(index + 1);
+            boolean inherited = index >= localCount;
+            assertEquals(names.get(index), row.getCell(0).getText());
+            for (var cell : row.getTableCells()) {
+                assertEquals(inherited, cell.getParagraphs().getFirst().getRuns().getFirst().isItalic());
+            }
+            String rowStart = (inherited ? "<tr class=\"inherited\">" : "<tr>")
+                    + "<td>" + escape(names.get(index)) + "</td><td>" + escape(row.getCell(1).getText()) + "</td>";
+            int start = html.indexOf(rowStart, position);
+            assertTrue(start >= position, rowStart);
+            int end = html.indexOf("</tr>", start);
+            assertTrue(html.substring(start, end).endsWith("<td>" + escape(row.getCell(3).getText()) + "</td>"));
+            position = end + "</tr>".length();
+        }
+    }
+
+    private static List<IBodyElement> wordSection(XWPFDocument word, String heading) {
+        List<IBodyElement> body = word.getBodyElements();
+        int start = -1;
+        for (int i = 0; i < body.size(); i++) {
+            if (body.get(i) instanceof XWPFParagraph paragraph
+                    && ("Heading1".equals(paragraph.getStyle()) || "Heading2".equals(paragraph.getStyle()))) {
+                if (start >= 0) {
+                    return body.subList(start, i);
+                }
+                if (heading.equals(paragraph.getText())) {
+                    start = i;
+                }
+            }
+        }
+        assertTrue(start >= 0, heading);
+        return body.subList(start, body.size());
+    }
+
+    private static List<XWPFTable> tables(List<IBodyElement> section) {
+        return section.stream().filter(XWPFTable.class::isInstance).map(XWPFTable.class::cast).toList();
     }
 
     @Test

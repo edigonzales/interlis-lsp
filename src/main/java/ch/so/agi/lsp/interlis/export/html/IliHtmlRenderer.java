@@ -70,6 +70,9 @@ body {
 .heading.level-2 {
   font-size: 17px;
 }
+.heading.abstract-type {
+  color: #595959;
+}
 .heading-number {
   font-weight: 600;
   min-width: 60px;
@@ -102,14 +105,17 @@ th {
   font-weight: 600;
   background-color: #f1f1f1;
 }
+tr.inherited {
+  font-style: italic;
+}
 .subheading {
   font-size: 15px;
   margin: 16px 0 8px;
 }
-table.uniqueness, table.roles {
+table.uniqueness, table.roles, table.relationships {
   table-layout: fixed;
 }
-table.uniqueness td, table.roles td {
+table.uniqueness td, table.roles td, table.relationships td {
   overflow-wrap: anywhere;
 }
 table.uniqueness td:nth-child(2) {
@@ -192,8 +198,17 @@ table.uniqueness td:nth-child(2) {
 
     private static void writeViewableSection(StringBuilder sb, Numbering numbering, Model model, Container scope,
             Viewable viewable, int headingLevel) {
-        appendHeading(sb, numbering, headingLevel, IliDocxRenderer.viewableTitle(viewable));
+        boolean abstractType = IliDocxRenderer.isAbstractTable(viewable);
+        appendHeading(sb, numbering, headingLevel, IliDocxRenderer.viewableTitle(viewable), abstractType);
         appendDocumentation(sb, viewable.getDocumentation());
+        if (abstractType) {
+            List<IliDocxRenderer.Row> relationships = IliDocxRenderer.collectRelationshipRows(model, scope, (Table) viewable);
+            if (!relationships.isEmpty()) {
+                sb.append("<h4 class=\"subheading\">Beziehungen</h4>\n");
+                appendMemberTable(sb, relationships, "relationships", "Rollenname");
+            }
+            return;
+        }
         if (viewable instanceof AssociationDef association) {
             appendMemberTable(sb, IliDocxRenderer.collectRowsForAssociationRoles(association), "roles", "Rollenname");
             List<IliDocxRenderer.Row> attributes = IliDocxRenderer.collectRowsForViewable(model, scope, viewable);
@@ -248,7 +263,8 @@ table.uniqueness td:nth-child(2) {
                 .append("</th><th>Kardinalität</th><th>Typ</th><th>Beschreibung</th></tr></thead>\n<tbody>\n");
         if (rows != null) {
             for (IliDocxRenderer.Row row : rows) {
-                sb.append("<tr><td>").append(escape(IliDocxRenderer.nz(row.name()))).append("</td>");
+                sb.append(row.inherited() ? "<tr class=\"inherited\">" : "<tr>");
+                sb.append("<td>").append(escape(IliDocxRenderer.nz(row.name()))).append("</td>");
                 sb.append("<td>").append(escape(IliDocxRenderer.nz(row.card()))).append("</td>");
                 sb.append("<td>").append(escape(IliDocxRenderer.nz(row.type()))).append("</td>");
                 sb.append("<td>").append(escape(IliDocxRenderer.nz(row.descr()))).append("</td></tr>\n");
@@ -282,11 +298,20 @@ table.uniqueness td:nth-child(2) {
     }
 
     private static void appendHeading(StringBuilder sb, Numbering numbering, int headingLevel, String text) {
+        appendHeading(sb, numbering, headingLevel, text, false);
+    }
+
+    private static void appendHeading(StringBuilder sb, Numbering numbering, int headingLevel, String text,
+            boolean abstractType) {
         String headingText = text != null ? text : "";
         String number = numbering.next(headingLevel);
         String tag = headingLevel <= 0 ? "h2" : "h3";
         sb.append('<').append(tag).append(" class=\"heading level-")
-                .append(headingLevel <= 0 ? "1" : "2").append("\">");
+                .append(headingLevel <= 0 ? "1" : "2");
+        if (abstractType) {
+            sb.append(" abstract-type");
+        }
+        sb.append("\">");
         if (!number.isEmpty()) {
             sb.append("<span class=\"heading-number\">").append(escape(number)).append("</span>");
         }

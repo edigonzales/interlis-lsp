@@ -23,6 +23,7 @@
 - **HTML & DOCX exports** 📄 – render human-readable documentation (including custom titles) as HTML or export styled Word documents.
 
 HTML documentation includes `(Topic)` headings, direct and inherited UNIQUE definitions with their origins, and association sections with role tables, optional attributes, and UNIQUE definitions, matching the Word export.
+Both documentation formats show inherited attributes in italics on concrete classes and structures. Abstract types keep their descriptions and relationship references, and concrete descendants show their inherited UNIQUE definitions.
 
 ### VS Code client experience 💡
 - **Activation on INTERLIS files** 📂 – the extension activates for `.ili` files and contributes a TextMate grammar and language configuration for syntax highlighting and editor defaults.

@@ -7,6 +7,7 @@ import ch.so.agi.lsp.interlis.server.ClientSettings;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ch.interlis.ili2c.metamodel.AssociationDef;
@@ -247,9 +248,10 @@ class InterlisDocxExporterTest {
 
             List<XWPFTable> tables = document.getTables();
             assertTrue(!tables.isEmpty(), "Expected at least one table");
-            XWPFTable table = findAttributeTable(tables, "Street");
-            assertNotNull(table, "Expected attribute table for Address structure");
-            XWPFTableRow headerRow = table.getRow(0);
+            assertNull(findAttributeTable(tables, "Street"), "Abstract Address has no attribute table");
+            XWPFTable classTable = findAttributeTable(tables, "Name");
+            assertNotNull(classTable, "Expected attribute table for Building class");
+            XWPFTableRow headerRow = classTable.getRow(0);
             assertNotNull(headerRow);
             assertEquals(4, headerRow.getTableCells().size());
             assertEquals("Attributname", headerRow.getCell(0).getText());
@@ -262,21 +264,15 @@ class InterlisDocxExporterTest {
             assertTrue(headerRun.isBold(), "Expected header text to be bold");
             assertEquals("Arial", headerRun.getFontFamily());
 
-            assertEquals(BigInteger.valueOf(13500), table.getCTTbl().getTblPr().getTblW().getW());
-            assertEquals(BigInteger.valueOf(3000), table.getCTTbl().getTblGrid().getGridColArray(0).getW());
-            assertEquals(BigInteger.valueOf(1500), table.getCTTbl().getTblGrid().getGridColArray(1).getW());
-            assertEquals(BigInteger.valueOf(2500), table.getCTTbl().getTblGrid().getGridColArray(2).getW());
-            assertEquals(BigInteger.valueOf(6500), table.getCTTbl().getTblGrid().getGridColArray(3).getW());
+            assertEquals(BigInteger.valueOf(13500), classTable.getCTTbl().getTblPr().getTblW().getW());
+            assertEquals(BigInteger.valueOf(3000), classTable.getCTTbl().getTblGrid().getGridColArray(0).getW());
+            assertEquals(BigInteger.valueOf(1500), classTable.getCTTbl().getTblGrid().getGridColArray(1).getW());
+            assertEquals(BigInteger.valueOf(2500), classTable.getCTTbl().getTblGrid().getGridColArray(2).getW());
+            assertEquals(BigInteger.valueOf(6500), classTable.getCTTbl().getTblGrid().getGridColArray(3).getW());
 
-            assertEquals(BigInteger.valueOf(4), table.getCTTbl().getTblPr().getTblBorders().getTop().getSz());
-            assertEquals(BigInteger.valueOf(4), table.getCTTbl().getTblPr().getTblBorders().getInsideV().getSz());
+            assertEquals(BigInteger.valueOf(4), classTable.getCTTbl().getTblPr().getTblBorders().getTop().getSz());
+            assertEquals(BigInteger.valueOf(4), classTable.getCTTbl().getTblPr().getTblBorders().getInsideV().getSz());
 
-            XWPFTableRow streetRow = findAttributeRow(table, "Street");
-            assertNotNull(streetRow, "Expected Street attribute row");
-            assertEquals("TEXT*50", streetRow.getCell(2).getText());
-
-            XWPFTable classTable = findAttributeTable(tables, "Name");
-            assertNotNull(classTable, "Expected attribute table for Building class");
             XWPFTableRow nameRow = findAttributeRow(classTable, "Name");
             assertNotNull(nameRow, "Expected Name attribute row");
             assertEquals("TEXT*20", nameRow.getCell(2).getText());

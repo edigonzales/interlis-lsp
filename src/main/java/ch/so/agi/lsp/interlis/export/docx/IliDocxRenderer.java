@@ -112,6 +112,7 @@ public final class IliDocxRenderer {
             BigInteger.valueOf(7000L)
     };
     private static final BigInteger UNIQUE_TABLE_WIDTH = ATTRIBUTE_TABLE_WIDTH;
+    private static final String ABSTRACT_HEADING_COLOR = "595959";
     private static final BigInteger[] UNIQUE_TABLE_COLUMN_WIDTHS = new BigInteger[] {
             BigInteger.valueOf(1000L),
             BigInteger.valueOf(10000L),
@@ -304,7 +305,17 @@ public final class IliDocxRenderer {
         applyParagraphSpacing(paragraph);
         XWPFRun run = paragraph.createRun();
         applyRunFont(run);
+        if (isAbstractTable(viewable)) {
+            var properties = paragraph.getCTP().getPPr();
+            var mark = properties.isSetRPr() ? properties.getRPr() : properties.addNewRPr();
+            mark.addNewColor().setVal(ABSTRACT_HEADING_COLOR);
+            run.setColor(ABSTRACT_HEADING_COLOR);
+        }
         run.setText(viewableTitle(viewable));
+    }
+
+    public static boolean isAbstractTable(Viewable viewable) {
+        return viewable instanceof Table table && table.isAbstract();
     }
 
     private static String tableStereotypes(Table table) {
@@ -385,6 +396,14 @@ public final class IliDocxRenderer {
             int headingLevel) {
         writeViewableHeading(doc, viewable, headingLevel);
         writeDocumentationParagraph(doc, viewable.getDocumentation());
+        if (viewable instanceof Table table && table.isAbstract()) {
+            List<Row> relationships = collectRelationshipRows(model, scope, table);
+            if (!relationships.isEmpty()) {
+                writeTableLabel(doc, "Beziehungen");
+                writeAttributeTable(doc, relationships, "Rollenname");
+            }
+            return;
+        }
         if (viewable instanceof AssociationDef association) {
             writeAttributeTable(doc, collectRowsForAssociationRoles(association), "Rollenname");
             List<Row> attributeRows = collectRowsForViewable(model, scope, viewable);
@@ -418,34 +437,65 @@ public final class IliDocxRenderer {
 
     public static List<Row> collectRowsForViewable(Model model, Container scope, Viewable viewable) {
         List<Row> rows = new ArrayList<>();
+        if (viewable instanceof Table table) {
+            if (!table.isAbstract()) {
+                collectTableAttributes(rows, table);
+                rows.addAll(collectRelationshipRows(model, scope, table));
+            }
+        } else {
+            for (AttributeDef attribute : getElements(viewable, AttributeDef.class)) {
+                addAttributeRow(rows, attribute, null);
+            }
+        }
+        return rows;
+    }
 
-        for (AttributeDef attribute : getElements(viewable, AttributeDef.class)) {
-            String type = typeName(attribute);
-            if ("ObjectType".equalsIgnoreCase(type)) {
+    private static void collectTableAttributes(List<Row> rows, Table table) {
+        // Resolve overrides with ili2c, then show surviving declarations nearest-first.
+        Set<AttributeDef> effective = Collections.newSetFromMap(new IdentityHashMap<>());
+        table.getAttributes().forEachRemaining(attribute -> {
+            if (attribute instanceof AttributeDef definition) {
+                effective.add(definition);
+            }
+        });
+        for (Table source = table; source != null;
+                source = source.getRealExtending() instanceof Table parent ? parent : null) {
+            String declaringType = source == table ? null : source.getName();
+            for (AttributeDef attribute : getElements(source, AttributeDef.class)) {
+                if (effective.contains(attribute)) {
+                    addAttributeRow(rows, attribute, declaringType);
+                }
+            }
+        }
+    }
+
+    private static void addAttributeRow(List<Row> rows, AttributeDef attribute, String declaringType) {
+        String type = typeName(attribute);
+        if ("ObjectType".equalsIgnoreCase(type)) {
+            return;
+        }
+        String description = docOf(attribute);
+        if (attribute.getDomain() instanceof EnumerationType enumType && isInlineEnumeration(attribute, enumType)) {
+            description = inlineEnumerationValues(enumType);
+        }
+        boolean inherited = declaringType != null;
+        String name = inherited ? declaringType + "." + attribute.getName() : attribute.getName();
+        rows.add(new Row(name, formatCardinality(attribute.getCardinality()), type, valueRange(attribute), description,
+                inherited));
+    }
+
+    public static List<Row> collectRelationshipRows(Model model, Container scope, Table table) {
+        List<Row> rows = new ArrayList<>();
+        for (AssociationDef association : collectAssociations(model, scope)) {
+            List<RoleDef> roles = association.getRoles();
+            if (roles == null || roles.size() != 2) {
                 continue;
             }
-            String description = docOf(attribute);
-            Type domainType = attribute.getDomain();
-            if (domainType instanceof EnumerationType enumType && isInlineEnumeration(attribute, enumType)) {
-                description = inlineEnumerationValues(enumType);
-            }
-            rows.add(new Row(attribute.getName(), formatCardinality(attribute.getCardinality()), type,
-                    valueRange(attribute), description));
+            RoleDef left = roles.get(0);
+            RoleDef right = roles.get(1);
+            addAssociationRow(rows, left, right, table);
+            addAssociationRow(rows, right, left, table);
         }
-
-        if (viewable instanceof Table table) {
-            for (AssociationDef assoc : collectAssociations(model, scope)) {
-                List<RoleDef> roles = assoc.getRoles();
-                if (roles == null || roles.size() != 2) {
-                    continue;
-                }
-                RoleDef left = roles.get(0);
-                RoleDef right = roles.get(1);
-                addAssociationRow(rows, left, right, table);
-                addAssociationRow(rows, right, left, table);
-            }
-        }
-
         return rows;
     }
 
@@ -479,6 +529,7 @@ public final class IliDocxRenderer {
         if (header == null) {
             header = table.createRow();
         }
+        header.setRepeatHeader(true);
         ensureCellCount(header, cols);
         setCellText(header.getCell(0), nz(nameHeader), true, TABLE_COLUMN_WIDTHS[0]);
         setCellText(header.getCell(1), "Kardinalität", true, TABLE_COLUMN_WIDTHS[1]);
@@ -489,10 +540,10 @@ public final class IliDocxRenderer {
             for (Row row : rows) {
                 XWPFTableRow tr = table.createRow();
                 ensureCellCount(tr, cols);
-                setCellText(tr.getCell(0), nz(row.name), false, TABLE_COLUMN_WIDTHS[0]);
-                setCellText(tr.getCell(1), nz(row.card), false, TABLE_COLUMN_WIDTHS[1]);
-                setCellText(tr.getCell(2), displayType(row), false, TABLE_COLUMN_WIDTHS[2]);
-                setCellText(tr.getCell(3), nz(row.descr), false, TABLE_COLUMN_WIDTHS[3]);
+                setCellText(tr.getCell(0), nz(row.name), false, row.inherited(), TABLE_COLUMN_WIDTHS[0]);
+                setCellText(tr.getCell(1), nz(row.card), false, row.inherited(), TABLE_COLUMN_WIDTHS[1]);
+                setCellText(tr.getCell(2), displayType(row), false, row.inherited(), TABLE_COLUMN_WIDTHS[2]);
+                setCellText(tr.getCell(3), nz(row.descr), false, row.inherited(), TABLE_COLUMN_WIDTHS[3]);
             }
         }
 
@@ -506,12 +557,7 @@ public final class IliDocxRenderer {
             return;
         }
 
-        XWPFParagraph label = doc.createParagraph();
-        applyParagraphSpacing(label);
-        XWPFRun labelRun = label.createRun();
-        applyRunFont(labelRun);
-        labelRun.setBold(true);
-        labelRun.setText("UNIQUE");
+        writeTableLabel(doc, "UNIQUE");
 
         XWPFTable table = doc.createTable();
         CTTbl ctTable = table.getCTTbl();
@@ -542,6 +588,16 @@ public final class IliDocxRenderer {
 
         XWPFParagraph spacer = doc.createParagraph();
         applyParagraphSpacing(spacer);
+    }
+
+    private static void writeTableLabel(XWPFDocument doc, String text) {
+        XWPFParagraph label = doc.createParagraph();
+        applyParagraphSpacing(label);
+        label.setKeepNext(true);
+        XWPFRun run = label.createRun();
+        applyRunFont(run);
+        run.setBold(true);
+        run.setText(text);
     }
 
     public static List<UniqueEntry> collectUniquenessEntries(AbstractClassDef<?> viewable) {
@@ -826,6 +882,10 @@ public final class IliDocxRenderer {
     }
 
     private static void setCellText(XWPFTableCell cell, String text, boolean bold, BigInteger width) {
+        setCellText(cell, text, bold, false, width);
+    }
+
+    private static void setCellText(XWPFTableCell cell, String text, boolean bold, boolean italic, BigInteger width) {
         if (cell == null) {
             return;
         }
@@ -848,6 +908,9 @@ public final class IliDocxRenderer {
         XWPFRun run = paragraph.createRun();
         applyRunFont(run);
         run.setBold(bold);
+        if (italic) {
+            run.setItalic(true);
+        }
         run.setText(text != null ? text : "");
     }
 
@@ -1125,7 +1188,11 @@ public final class IliDocxRenderer {
 
     public static record EnumEntry(String value, String documentation) {}
 
-    public static record Row(String name, String card, String type, String range, String descr) {
+    public static record Row(String name, String card, String type, String range, String descr, boolean inherited) {
+        public Row(String name, String card, String type, String range, String descr) {
+            this(name, card, type, range, descr, false);
+        }
+
         public Row(String name, String card, String type, String descr) {
             this(name, card, type, "", descr);
         }
