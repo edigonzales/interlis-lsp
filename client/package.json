@@ -144,6 +144,16 @@
         "when": "editorTextFocus && editorLangId == interlis && inSnippetMode && hasNextTabstop && !suggestWidgetVisible"
       },
       {
+        "key": "escape",
+        "command": "interlis.snippet.cancelBlock",
+        "when": "editorTextFocus && editorLangId == interlis && inSnippetMode && interlis.blockSnippetHeader && !suggestWidgetVisible"
+      },
+      {
+        "key": "shift+escape",
+        "command": "interlis.snippet.cancelBlock",
+        "when": "editorTextFocus && editorLangId == interlis && inSnippetMode && interlis.blockSnippetHeader && !suggestWidgetVisible"
+      },
+      {
         "key": "left",
         "command": "interlis.snippet.cursorMove",
         "args": {

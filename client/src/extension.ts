@@ -4,6 +4,7 @@ import { LanguageClient, LanguageClientOptions, Executable, ServerOptions, State
 import { resolveJavaPath, resolveServerJarPath } from "./configuration";
 import { fetchTemplateContent, TemplateDownloadError } from "./templateDownload";
 import { MermaidRefreshController, type MermaidDiagram } from "./mermaidRefresh";
+import { BLOCK_SNIPPET_HEADER_PREFIX_PATTERN, BlockSnippetNames } from "./blockSnippetNames";
 import {
   cancelScheduledDiagramRefresh,
   forgetAutoOpenedDiagram,
@@ -79,7 +80,6 @@ const UNIT_COMPOSED_TARGET_TRIGGER_PATTERN = new RegExp(`${UNIT_DECLARATION_PREF
 const UNIT_COMPOSED_OPERATOR_TRIGGER_PATTERN = new RegExp(`${UNIT_DECLARATION_PREFIX_REGEX}\\([^;)]*${DOTTED_NAME_REGEX}\\s*$`, "i");
 const METAATTRIBUTE_ROOT_TRIGGER_PATTERN = /^\s*!!@\s*[A-Za-z0-9_.]*$/i;
 const METAATTRIBUTE_VALUE_TRIGGER_PATTERN = /^\s*!!@\s*[A-Za-z0-9_.]+\s*=\s*.*$/i;
-const BLOCK_SNIPPET_HEADER_PREFIX_PATTERN = /^\s*(?:CLASS|STRUCTURE|TOPIC|ASSOCIATION|VIEW|GRAPHIC)\s+/i;
 const CONTAINER_BODY_AUTO_TRIGGER_LABELS = new Set<string>([
   "MODEL",
   "TOPIC",
@@ -231,6 +231,10 @@ export async function activate(context: vscode.ExtensionContext) {
   const rawDebugOutput = vscode.window.createOutputChannel("INTERLIS LSP Debug");
   const debugOutput = new TimestampedOutputChannel(rawDebugOutput);
   context.subscriptions.push(output, rawDebugOutput);
+  const blockSnippetNames = new BlockSnippetNames(error => {
+    debugOutput.appendLine(`Block snippet name sync failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
+  blockSnippetNames.register(context);
   const mermaidRefresh = new MermaidRefreshController(
     uri => client!.sendRequest<MermaidDiagram>("interlis/mermaidDiagram", { uri }),
     message => { void umlPanel?.webview.postMessage(message); },
@@ -256,7 +260,11 @@ export async function activate(context: vscode.ExtensionContext) {
   };
   const serverOptions: ServerOptions = exec;
 
-  const caretMiddleware: LanguageClientOptions["middleware"] = {
+  const middleware: LanguageClientOptions["middleware"] = {
+    provideCompletionItem: async (document, position, completionContext, token, next) => {
+      const result = await next(document, position, completionContext, token);
+      return blockSnippetNames.adaptCompletions(document, result);
+    },
     provideOnTypeFormattingEdits: async (document, position, ch, options, token, next) => {
       const comment = ch === "*";
       const version = document.version;
@@ -349,7 +357,7 @@ export async function activate(context: vscode.ExtensionContext) {
       }
     },
     synchronize: { configurationSection: "interlisLsp" },
-    middleware: caretMiddleware,
+    middleware,
     outputChannel: debugOutput,
     traceOutputChannel: debugOutput
   };
@@ -439,6 +447,13 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("interlis.snippet.nextPlaceholder", async () => {
       const before = vscode.window.activeTextEditor;
       const uri = before?.document.uri.toString();
+      const pendingName = blockSnippetNames.pendingSync();
+      if (pendingName) {
+        await pendingName;
+        if (vscode.window.activeTextEditor !== before) {
+          return;
+        }
+      }
       await vscode.commands.executeCommand("jumpToNextSnippetPlaceholder");
       if (!before || before.document.languageId !== "interlis" || !uri) {
         return;
@@ -479,6 +494,10 @@ export async function activate(context: vscode.ExtensionContext) {
         && isBlockSnippetHeaderPlaceholderPosition(editor.document, editor.selection.active);
 
       if (shouldLeaveSnippet) {
+        await blockSnippetNames.finish();
+        if (vscode.window.activeTextEditor !== editor) {
+          return;
+        }
         await vscode.commands.executeCommand("leaveSnippet");
       }
       await vscode.commands.executeCommand(command);
@@ -487,6 +506,9 @@ export async function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeTextDocument(event => {
+      if (blockSnippetNames.onDocumentChange(event)) {
+        return;
+      }
       const key = event.document.uri.toString();
       const pending = pendingCarets.get(key);
       if (pending) {
@@ -523,6 +545,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.window.onDidChangeTextEditorSelection(event => {
+      blockSnippetNames.onSelectionChange(event);
       void updateModelSnippetPlaceholderContext(event.textEditor, true);
       scheduleSelectionTailSuggest(event);
       scheduleSelectionHeaderSuggest(event);
